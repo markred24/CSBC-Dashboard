@@ -8,6 +8,7 @@ import constants from '../../client-side-private-files.json'
 
 export default () => {
   const [notificationObject, setNotificationObject] = useState({ schoolInt: 4, message: '', title: '' })
+  const [isSending, setIsSending] = useState(false)
 
   const handleChange = ({ target: { name, value } }) => setNotificationObject({ ...notificationObject, [name]: value })
 
@@ -23,25 +24,45 @@ export default () => {
           <Form
             onSubmit={async e => {
               e.preventDefault()
-              console.log(notificationObject)
+              if (isSending) return
+              const trimmedMessage = notificationObject.message.trim()
+              const trimmedTitle = notificationObject.title.trim()
+              if (!trimmedMessage) {
+                window.alert('Please enter a notification message.')
+                return
+              }
+              const payload = {
+                schoolInt: Number(notificationObject.schoolInt),
+                title: trimmedTitle,
+                message: trimmedMessage,
+              }
+              console.log(payload)
               if (
                 !window.confirm(
                   'Are you sure you want to send this notification to these users?\n\nTitle: ' +
-                    notificationObject.title +
+                    payload.title +
                     '\nText: ' +
-                    notificationObject.message
+                    payload.message
                 )
               )
                 return
 
-              const { status } = await sendAuthenticatedPostRequest(
-                constants.FIREBASE_SEND_MESSAGE_FROM_ADMIN_FUNCTION_URL,
-                notificationObject
-              )
-              if (status === 200) {
-                window.alert('The notification was sent successfully. Check your phone!')
-                setNotificationObject({ schoolInt: 4, message: "", title: "" })
-              } else window.alert('An error occured and the notification was not sent.')
+              setIsSending(true)
+              try {
+                const { status, message } = await sendAuthenticatedPostRequest(
+                  constants.FIREBASE_SEND_MESSAGE_FROM_ADMIN_FUNCTION_URL,
+                  payload
+                )
+                if (status === 200) {
+                  window.alert('The notification was sent successfully. Check your phone!')
+                  setNotificationObject({ schoolInt: 4, message: '', title: '' })
+                } else {
+                  const detail = message && typeof message === 'string' ? `\n\nDetails: ${message}` : ''
+                  window.alert(`An error occurred and the notification was not sent.${detail}`)
+                }
+              } finally {
+                setIsSending(false)
+              }
             }}>
             <div className='label-row'>Notification Title</div>
             <FormInput autoComplete='off' onChange={handleChange} value={notificationObject.title} name='title' />
@@ -61,8 +82,8 @@ export default () => {
               <option value={2}>All Saints School</option>
               <option value={3}>St. James School</option>
             </FormSelect>
-            <Button>
-              Send Notification <i className='material-icons'>send</i>{' '}
+            <Button disabled={isSending}>
+              {isSending ? 'Sending...' : 'Send Notification'} <i className='material-icons'>send</i>{' '}
             </Button>
           </Form>
         </CardBody>
